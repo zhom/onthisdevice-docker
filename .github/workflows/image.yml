@@ -153,6 +153,17 @@ jobs:
           docker image inspect onthisdevice:test --format '{{.Architecture}}, {{.Size}} bytes'
           docker run -d --name test --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 onthisdevice:test
           echo "BASE=http://$(hostname -I | cut -d' ' -f1):8080" >> "$GITHUB_ENV"
+      # Chromium drops requests while Docker still changes the network of the runner.
+      - name: Wait until the container is healthy
+        run: |
+          for _ in $(seq 30); do
+            state=$(docker inspect test --format '{{.State.Health.Status}}')
+            [ "$state" = healthy ] && exit 0
+            sleep 2
+          done
+          echo "::error::The container is $state after 60 seconds."
+          docker logs test
+          exit 1
       - name: Server and privacy
         if: "!matrix.shard"
         run: node test/image.mjs --base "$BASE" --site site
@@ -165,11 +176,6 @@ jobs:
       - name: Use a part of the tools over plain HTTP
         if: matrix.shard
         run: node test/tools.mjs --base "$BASE" --site site --shard "${{ matrix.shard }}"
-      - name: The container is healthy
-        run: |
-          state=$(docker inspect test --format '{{.State.Health.Status}}')
-          echo "$state"
-          [ "$state" = healthy ]
 
   publish:
     name: Publish
