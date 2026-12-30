@@ -7,7 +7,7 @@ Build and test the image:
 ```sh
 git clone https://github.com/zhom/onthisdevice site
 git -C site checkout "$(cat site.commit)"
-(cd site && npm ci && npm run build:ci)   # downloads about 420 MB of models
+(cd site && npm ci && npm run build:ci)   # downloads about 420 MB of models, needs 10 GB of disk
 npm ci
 npm test
 npm run prepare-site

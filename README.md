@@ -12,7 +12,7 @@ docker run -d --name onthisdevice --restart unless-stopped -p 8080:8080 ghcr.io/
 
 Then open `http://<address of your server>:8080`. For Docker Compose, save [compose.yaml](compose.yaml) and run `docker compose up -d`.
 
-The image runs on amd64 and arm64. It is a download of about 825 MB, because the AI models and the pages in 11 languages are in it. There are no settings, volumes, accounts or databases. nginx runs as user 101 on port 8080 and needs a writable `/tmp` only, so a read-only container works.
+The image runs on amd64 and arm64. It is a download of about 840 MB, because the AI models and the pages in 11 languages are in it. There are no settings, volumes, accounts or databases. nginx runs as user 101 on port 8080 and needs a writable `/tmp` only, so a read-only container works.
 
 ## Use HTTPS for all tools
 
