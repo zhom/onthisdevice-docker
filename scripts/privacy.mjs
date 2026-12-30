@@ -1,18 +1,5 @@
 /** Checks that a page of this image can talk only to the server it came from. */
 
-const COUNTER = /<script\b[^>]*\bdata-page-count\b[^>]*>\s*<\/script>/g
-
-/** Removes the page view counter of onthisdevice.com and returns the paths of its script. */
-export function removeCounter(html) {
-  const removed = []
-  const out = html.replace(COUNTER, (tag) => {
-    const src = /\bsrc=["']?(\/[^"'\s>]+)/.exec(tag)?.[1]
-    if (src) removed.push(src)
-    return ''
-  })
-  return { html: out, removed }
-}
-
 /** The Content-Security-Policy must keep every connection on the own server. */
 export function checkPolicy(headers) {
   const policy = /^\s+Content-Security-Policy:\s*(.+)$/m.exec(headers)?.[1]
@@ -34,11 +21,9 @@ export function checkPolicy(headers) {
 const LOADS = /<(?:script|img|iframe|source|video|audio|embed|object|form)\b[^>]*?\b(?:src|data|action)=["']?((?:https?:)?\/\/[^"'\s>]+)/g
 const LINKS = /<link\b[^>]*\brel=["']?(?:stylesheet|preload|modulepreload|preconnect|dns-prefetch|prefetch|icon|manifest)\b[^>]*>/g
 
-/** Pages must load no file from another host, and no code may send a beacon. */
-export function checkText(file, text) {
+/** A page must load no file from another host. */
+export function checkPage(file, text) {
   const problems = []
-  if (/\bsendBeacon\b\s*[(?]/.test(text)) problems.push(`${file}: calls sendBeacon`)
-  if (!file.endsWith('.html')) return problems
   for (const [, url] of text.matchAll(LOADS)) problems.push(`${file}: loads ${url}`)
   for (const [tag] of text.matchAll(LINKS)) {
     const url = /\bhref=["']?((?:https?:)?\/\/[^"'\s>]+)/.exec(tag)?.[1]

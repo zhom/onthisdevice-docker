@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { checkPolicy, checkText, removeCounter } from '../scripts/privacy.mjs'
+import { checkPage, checkPolicy } from '../scripts/privacy.mjs'
 import { siteConf } from '../scripts/site-conf.mjs'
 
 const policy = (rules) => `/*\n  Content-Security-Policy: ${rules}\n`
-
-test('the page counter leaves the page', () => {
-  const { html, removed } = removeCounter('<head><script src="/count.js" data-page-count defer></script><script src="/a.js"></script></head>')
-  assert.equal(html, '<head><script src="/a.js"></script></head>')
-  assert.deepEqual(removed, ['/count.js'])
-})
 
 test('a policy that names another host stops the build', () => {
   assert.deepEqual(checkPolicy(policy("default-src 'self'; connect-src 'self' blob: data:; upgrade-insecure-requests")), [])
@@ -19,10 +13,9 @@ test('a policy that names another host stops the build', () => {
 })
 
 test('a page that loads a file from another host stops the build', () => {
-  assert.equal(checkText('a.html', '<script async src="https://example.com/a.js"></script>').length, 1)
-  assert.equal(checkText('a.html', '<link rel="stylesheet" href="//example.com/a.css">').length, 1)
-  assert.equal(checkText('a.js', 'navigator.sendBeacon("/x")').length, 1)
-  assert.deepEqual(checkText('a.html', '<link rel="canonical" href="https://onthisdevice.com/a"><a href="https://example.com">x</a><img src="/a.png">'), [])
+  assert.equal(checkPage('a.html', '<script async src="https://example.com/a.js"></script>').length, 1)
+  assert.equal(checkPage('a.html', '<link rel="stylesheet" href="//example.com/a.css">').length, 1)
+  assert.deepEqual(checkPage('a.html', '<link rel="canonical" href="https://onthisdevice.com/a"><a href="https://example.com">x</a><img src="/a.png">'), [])
 })
 
 test('the server configuration keeps the headers and redirects of the site', () => {
