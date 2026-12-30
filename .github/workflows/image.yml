@@ -1,8 +1,8 @@
 name: Image
 
-# Builds the image at the commit in site.commit, tests it and publishes it. Once a week it first
-# raises that commit to the newest one of the site that passed the site's own tests. A private copy of
-# this repo builds and tests, but publishes nothing.
+# Builds the image at the commit in site.commit, tests it on amd64 and arm64 and publishes it. Once a
+# week it first raises that commit to the newest one of the site that passed the site's own tests. A
+# private copy of this repo builds and tests, but publishes nothing.
 
 on:
   push:
@@ -17,8 +17,8 @@ on:
         description: Raise the site to its newest commit first
         type: boolean
         default: false
-      keep:
-        description: Keep the image for one day, to test it on other computers before a release
+      every_tool:
+        description: Use every tool over plain HTTP (10 more runners)
         type: boolean
         default: false
 
@@ -32,12 +32,15 @@ env:
   IMAGE: ghcr.io/zhom/onthisdevice
 
 jobs:
-  image:
+  build:
+    name: Site files
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: write
-      packages: write
+    timeout-minutes: 40
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      build: ${{ steps.plan.outputs.build }}
+      key: ${{ steps.plan.outputs.key }}
+      tests: ${{ steps.plan.outputs.tests }}
     steps:
       - uses: actions/checkout@v7
       - name: Raise the site commit
@@ -59,37 +62,43 @@ jobs:
         env:
           WEEKLY: ${{ github.event_name == 'schedule' }}
           RAISED: ${{ steps.raise.outputs.raised }}
-          MAY_PUBLISH: ${{ github.event_name != 'pull_request' && !github.event.repository.private }}
+          RECIPE: ${{ hashFiles('scripts/*.mjs') }}
+          EVERY_TOOL: ${{ inputs.every_tool }}
         run: |
           commit=$(cat site.commit)
           build=true
           if [ "$WEEKLY" = true ] && [ "$RAISED" != true ]; then build=false; fi
-          publish=false
-          if [ "$build" = true ] && [ "$MAY_PUBLISH" = true ]; then publish=true; fi
+          tests='[{"name":"amd64","runner":"ubuntu-latest"},{"name":"arm64","runner":"ubuntu-24.04-arm"}]'
+          if [ "$EVERY_TOOL" = true ]; then
+            tests=$(jq -c '. + [range(1; 11) | {name: "tools \(.) of 10", runner: "ubuntu-latest", shard: "\(.)/10"}]' <<< "$tests")
+          fi
           {
             echo "commit=$commit"
-            echo "short=${commit:0:7}"
-            echo "version=$(date -u +%Y.%-m.%-d)"
             echo "build=$build"
-            echo "publish=$publish"
+            echo "tests=$tests"
+            echo "key=files-$commit-$RECIPE"
           } >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v7
+      # The files that go into the image. The other jobs take them from here.
+      - uses: actions/cache@v6
+        id: files
         if: steps.plan.outputs.build == 'true'
+        with:
+          path: build
+          key: ${{ steps.plan.outputs.key }}
+      - uses: actions/checkout@v7
+        if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
         with:
           repository: zhom/onthisdevice
           ref: ${{ steps.plan.outputs.commit }}
           path: site
       - uses: actions/setup-node@v7
-        if: steps.plan.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
         with:
           node-version-file: site/.node-version
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            site/package-lock.json
+          cache-dependency-path: site/package-lock.json
       - uses: actions/cache@v6
-        if: steps.plan.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
         with:
           path: |
             site/public/models
@@ -97,56 +106,104 @@ jobs:
             site/public/ocr
           key: models-${{ hashFiles('site/scripts/vendor-models.mjs', 'site/scripts/models/checksums.json', 'site/src/lib/search/semantic/*.ts', 'site/package-lock.json') }}
       - name: Build the site
-        if: steps.plan.outputs.build == 'true'
+        if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
         working-directory: site
         env:
           ASTRO_TELEMETRY_DISABLED: 1
         run: npm ci && npm run build:ci
       - name: Prepare the files of the image
-        if: steps.plan.outputs.build == 'true'
-        run: npm ci && npm test && npm run prepare-site
+        if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
+        run: npm test && npm run prepare-site
 
-      - uses: docker/setup-buildx-action@v4
-        if: steps.plan.outputs.build == 'true'
-      - uses: docker/build-push-action@v7
-        if: steps.plan.outputs.build == 'true'
+  test:
+    name: Test ${{ matrix.name }}
+    needs: build
+    if: needs.build.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.tests) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
-          context: .
-          load: true
-          tags: onthisdevice:test
-      - name: Pack the image
-        if: inputs.keep
-        run: docker save onthisdevice:test | zstd -T0 -o image.tar.zst
-      - uses: actions/upload-artifact@v7
-        if: inputs.keep
+          repository: zhom/onthisdevice
+          ref: ${{ needs.build.outputs.commit }}
+          path: site
+      - uses: actions/setup-node@v7
         with:
-          name: image
-          path: image.tar.zst
-          compression-level: 0
-          retention-days: 1
-      - uses: actions/cache@v6
-        if: steps.plan.outputs.build == 'true'
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - uses: actions/cache/restore@v6
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ hashFiles('package-lock.json') }}
-      - name: Test the image
-        if: steps.plan.outputs.build == 'true'
+          path: build
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Install the test tools
         run: |
+          npm ci --prefix site --ignore-scripts
+          npm ci
           npx playwright install --with-deps --only-shell chromium
-          docker run -d --name test --read-only --tmpfs /tmp --cap-drop ALL -p 8080:8080 onthisdevice:test
-          node test/image.mjs --base "http://$(hostname -I | cut -d' ' -f1):8080" --site site
-          docker rm -f test
+      - name: Start the container
+        run: |
+          docker build -q -t onthisdevice:test .
+          docker image inspect onthisdevice:test --format '{{.Architecture}}, {{.Size}} bytes'
+          docker run -d --name test --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 onthisdevice:test
+          echo "BASE=http://$(hostname -I | cut -d' ' -f1):8080" >> "$GITHUB_ENV"
+      - name: Server and privacy
+        if: "!matrix.shard"
+        run: node test/image.mjs --base "$BASE" --site site
+      - name: Use some tools over plain HTTP
+        if: "!matrix.shard"
+        run: node test/tools.mjs --base "$BASE" --site site --only merge-pdf,compress-image,remove-background,image-to-text
+      - name: Open a sample of the pages
+        if: "!matrix.shard"
+        run: node test/pages.mjs --port 8080 --site site --count 100
+      - name: Use a part of the tools over plain HTTP
+        if: matrix.shard
+        run: node test/tools.mjs --base "$BASE" --site site --shard "${{ matrix.shard }}"
+      - name: The container is healthy
+        run: |
+          state=$(docker inspect test --format '{{.State.Health.Status}}')
+          echo "$state"
+          [ "$state" = healthy ]
 
+  publish:
+    name: Publish
+    needs: [build, test]
+    if: github.event_name != 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache/restore@v6
+        with:
+          path: build
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
-        if: steps.plan.outputs.publish == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: Name the version
+        id: name
+        env:
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          version=$(date -u +%Y.%-m.%-d)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "exact=$version-${COMMIT:0:7}" >> "$GITHUB_OUTPUT"
       # The Dockerfile runs no command, so the arm64 image needs no emulation.
       - uses: docker/build-push-action@v7
         id: push
-        if: steps.plan.outputs.publish == 'true'
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -154,21 +211,26 @@ jobs:
           provenance: false
           tags: |
             ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ steps.plan.outputs.version }}
-            ${{ env.IMAGE }}:${{ steps.plan.outputs.version }}-${{ steps.plan.outputs.short }}
+            ${{ env.IMAGE }}:${{ steps.name.outputs.version }}
+            ${{ env.IMAGE }}:${{ steps.name.outputs.exact }}
           labels: |
-            org.opencontainers.image.version=${{ steps.plan.outputs.version }}
-            org.opencontainers.image.revision=${{ steps.plan.outputs.commit }}
-      - name: Commit the new version
-        if: steps.plan.outputs.publish == 'true'
+            org.opencontainers.image.version=${{ steps.name.outputs.version }}
+            org.opencontainers.image.revision=${{ needs.build.outputs.commit }}
+      - name: Commit the version and make a release
         env:
-          VERSION: ${{ steps.plan.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.name.outputs.version }}
+          EXACT: ${{ steps.name.outputs.exact }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          COMMIT: ${{ needs.build.outputs.commit }}
         run: |
+          echo "$COMMIT" > site.commit
           node scripts/umbrel.mjs "$VERSION" "$DIGEST"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site.commit onthisdevice-tools
-          git commit -m "chore: image $VERSION"
+          git commit -m "chore: image $VERSION" || echo "Nothing changed."
           git pull --rebase --quiet
           git push
+          gh release view "$EXACT" >/dev/null 2>&1 || gh release create "$EXACT" --title "$VERSION" --target "$(git rev-parse HEAD)" \
+            --notes "The site at [${COMMIT:0:7}](https://github.com/zhom/onthisdevice/commit/$COMMIT). Image: \`$IMAGE:$EXACT@$DIGEST\`"

@@ -5,12 +5,14 @@
  *   node test/image.mjs --base http://192.168.1.10:8080 --site site
  *
  * Use an address that is not localhost: a browser gives localhost the rights of https, and the
- * pages must also work without them. `--site` is the site folder that the image was made from.
+ * pages must also work without them. `--site` is the site folder that the image was made from. The
+ * folder build/ of scripts/prepare.mjs must be there too.
  */
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { chromium } from 'playwright'
 
 const args = process.argv.slice(2)
@@ -20,7 +22,7 @@ const flag = (name) => {
   return args[at + 1]
 }
 const BASE = new URL(flag('base')).origin
-const DIST = path.join(flag('site'), 'dist')
+const HEADERS = fs.readFileSync(path.join(flag('site'), 'public/_headers'), 'utf8')
 
 /** One request with exactly these headers, and no redirect or unpacking. */
 const ask = (url, headers = {}, method = 'GET') =>
@@ -41,14 +43,16 @@ for (let i = 0; ; i++) {
   await new Promise((r) => setTimeout(r, 200))
 }
 
-const built = (file) => fs.readFileSync(path.join(DIST, file))
-const model = fs.readdirSync(path.join(DIST, 'models'), { recursive: true }).find((f) => f.endsWith('.onnx.part0'))
-const script = fs.readdirSync(path.join(DIST, '_astro')).find((f) => f.endsWith('.js'))
+const HEAVY = 'build/heavy/srv/site'
+const PAGES = 'build/pages/srv/site'
+const packedPage = (file) => zlib.gunzipSync(fs.readFileSync(path.join(PAGES, `${file}.gz`)))
+const model = fs.readdirSync(path.join(HEAVY, 'models'), { recursive: true }).find((f) => f.endsWith('.onnx.part0'))
+const script = fs.readdirSync(path.join(PAGES, '_astro')).find((f) => f.endsWith('.js.gz')).slice(0, -3)
 
 const CHECKS = {
   'the headers of the site are on a page': async () => {
     const { headers } = await ask('/merge-pdf')
-    const wanted = built('_headers').toString().split('\n/_astro/')[0].matchAll(/^ {2}([\w-]+): (.+)$/gm)
+    const wanted = HEADERS.split('\n/_astro/')[0].matchAll(/^ {2}([\w-]+): (.+)$/gm)
     let count = 0
     for (const [, name, value] of wanted) {
       assert.equal(headers[name.toLowerCase()], value.replace('; upgrade-insecure-requests', ''), name)
@@ -69,7 +73,7 @@ const CHECKS = {
     const [packed, plain] = await Promise.all([ask('/merge-pdf', { 'accept-encoding': 'gzip' }), ask('/merge-pdf')])
     assert.equal(packed.headers['content-encoding'], 'gzip')
     assert.equal(plain.headers['content-encoding'], undefined)
-    assert.ok(plain.body.equals(built('merge-pdf/index.html')))
+    assert.ok(plain.body.equals(packedPage('merge-pdf/index.html')))
     assert.ok(packed.body.length < plain.body.length / 2)
   },
   'a known page is not sent twice': async () => {
@@ -92,7 +96,7 @@ const CHECKS = {
     for (const url of ['/no-such-tool', '/no/such/', '/_headers', '/_astro/none.js']) {
       const res = await ask(url)
       assert.equal(res.status, 404, url)
-      assert.ok(res.body.equals(built('404.html')), url)
+      assert.ok(res.body.equals(packedPage('404.html')), url)
       assert.equal(res.headers['cache-control'], 'no-store', url)
       assert.ok(res.headers['content-security-policy'], url)
     }
@@ -100,7 +104,7 @@ const CHECKS = {
   'a part of a model file can be asked for': async () => {
     const res = await ask(`/models/${model}`, { range: 'bytes=100-199' })
     assert.equal(res.status, 206)
-    assert.ok(res.body.equals(built(`models/${model}`).subarray(100, 200)))
+    assert.ok(res.body.equals(fs.readFileSync(path.join(HEAVY, 'models', model)).subarray(100, 200)))
   },
   'the search index and the health check answer': async () => {
     const res = await ask('/search-index.json')
@@ -125,9 +129,9 @@ await Promise.all(
 
 /* A browser opens pages and leaves them again. Each request must be a GET to this server. */
 const browser = await chromium.launch()
-const PAGES = ['/', '/all-tools', '/merge-pdf', '/compress-image', '/mortgage-calculator', '/privacy', '/es/merge-pdf', '/no-such-page']
+const VISITS = ['/', '/all-tools', '/merge-pdf', '/compress-image', '/mortgage-calculator', '/privacy', '/es/merge-pdf', '/no-such-page']
 const talk = await Promise.all(
-  PAGES.map(async (url) => {
+  VISITS.map(async (url) => {
     const context = await browser.newContext()
     const page = await context.newPage()
     const problems = []
