@@ -7,6 +7,8 @@
  *
  * A tool that fails is tried again on localhost, where the browser gives a page the rights of
  * https. A tool that fails only over plain HTTP must be in needs-https.json, and the README names it.
+ * A tool that fails on localhost is tried on onthisdevice.com. When it works there, the image is at
+ * fault.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -41,16 +43,22 @@ function run(where, tools) {
   return JSON.parse(fs.readFileSync(report, 'utf8'))
 }
 
-const http = run(base, slugs)
-const failed = http.filter((r) => r.status === 'fail')
-const local = failed.length ? run(base.replace(/\/\/[^:/]+/, '//localhost'), failed.map((r) => r.slug)) : []
-const failsToo = new Set(local.filter((r) => r.status === 'fail').map((r) => r.slug))
+const failing = (results) => results.filter((r) => r.status === 'fail')
+const again = (where, results) => (results.length ? failing(run(where, results.map((r) => r.slug))) : [])
 
-const onlyHttp = failed.filter((r) => !failsToo.has(r.slug))
-const surprise = onlyHttp.filter((r) => !known.includes(r.slug))
+const http = run(base, slugs)
+const onHttp = failing(http)
+const onLocalhost = again(base.replace(/\/\/[^:/]+/, '//localhost'), onHttp)
+const onSite = again('https://onthisdevice.com', onLocalhost)
+const without = (list, other) => list.filter((r) => !other.some((o) => o.slug === r.slug))
+
+const needHttps = without(onHttp, onLocalhost)
+const broken = without(onLocalhost, onSite)
+const surprise = needHttps.filter((r) => !known.includes(r.slug))
 const cured = http.filter((r) => r.status !== 'fail' && known.includes(r.slug))
-console.log(`\n${http.length} tools used over plain HTTP, ${http.length - failed.length} work.`)
-for (const r of onlyHttp) console.log(`NEEDS HTTPS ${r.slug}: ${r.problems[0]}`)
-for (const r of failed) if (failsToo.has(r.slug)) console.log(`FAILS EVERYWHERE ${r.slug}: ${r.problems[0]}`)
+console.log(`\n${http.length} tools used over plain HTTP, ${http.length - onHttp.length} work.`)
+for (const r of needHttps) console.log(`NEEDS HTTPS ${r.slug}: ${r.problems[0]}`)
+for (const r of onSite) console.log(`FAILS ON THE SITE TOO ${r.slug}: ${r.problems[0]}`)
+for (const r of broken) console.log(`BROKEN IN THE IMAGE ${r.slug}: ${r.problems[0]}`)
 for (const r of cured) console.log(`WORKS NOW ${r.slug}: take it out of needs-https.json`)
-process.exit(surprise.length || failsToo.size ? 1 : 0)
+process.exit(surprise.length || broken.length ? 1 : 0)

@@ -32,7 +32,11 @@ const ROOT = 'srv/site'
 const HEAVY = /^(models|ort|ocr|ffmpeg)\//
 /** Share cards: the pages link them with the full address on onthisdevice.com, never here. */
 const UNUSED = /^(og\/|_headers$|_redirects$)/
-const TEXT = /\.(html|js|mjs|css|json|svg|xml|txt|tsv|webmanifest|wasm|bin)$/
+/**
+ * Files to store as .gz. Not the FFmpeg engine: its loader stops when Content-Length, here the
+ * packed size, is not the number of bytes that it reads.
+ */
+const PACK = /^(?!ffmpeg\/).*\.(html|js|mjs|css|json|svg|xml|txt|tsv|webmanifest|wasm|bin)$/
 
 /** The date of a file is part of its ETag. Pages get the date of the site's commit. */
 const committed = Number(execFileSync('git', ['-C', site, 'log', '-1', '--format=%ct'], { encoding: 'utf8' }))
@@ -57,7 +61,7 @@ async function place(file) {
   let data = await fs.promises.readFile(path.join(dist, file))
   if (file.endsWith('.html')) problems.push(...checkPage(file, data.toString('utf8')))
   let name = target
-  if (TEXT.test(file)) {
+  if (PACK.test(file)) {
     const packed = await gzip(data, { level: 9 })
     if (packed.length < data.length * 0.95 || file.endsWith('.html')) {
       data = packed

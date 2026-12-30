@@ -158,7 +158,7 @@ jobs:
         run: node test/image.mjs --base "$BASE" --site site
       - name: Use some tools over plain HTTP
         if: "!matrix.shard"
-        run: node test/tools.mjs --base "$BASE" --site site --only merge-pdf,compress-image,remove-background,image-to-text
+        run: node test/tools.mjs --base "$BASE" --site site --only merge-pdf,compress-image,remove-background,image-to-text,mp4-to-mkv,mp3-to-flac
       - name: Open a sample of the pages
         if: "!matrix.shard"
         run: node test/pages.mjs --port 8080 --site site --count 100
