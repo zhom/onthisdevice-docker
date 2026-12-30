@@ -112,7 +112,7 @@ jobs:
           ASTRO_TELEMETRY_DISABLED: 1
         run: |
           npm ci
-          # 95 files from 5 hosts. A second try gets only the files that are missing.
+          # The models come from several hosts. A second try gets only the files that are missing.
           for _ in 1 2 3; do
             node scripts/vendor-models.mjs && break
             sleep 20
