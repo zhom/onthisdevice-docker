@@ -110,7 +110,14 @@ jobs:
         working-directory: site
         env:
           ASTRO_TELEMETRY_DISABLED: 1
-        run: npm ci && npm run build:ci
+        run: |
+          npm ci
+          # 95 files from 5 hosts. A second try gets only the files that are missing.
+          for _ in 1 2 3; do
+            node scripts/vendor-models.mjs && break
+            sleep 20
+          done
+          npm run build:ci
       - name: Prepare the files of the image
         if: steps.plan.outputs.build == 'true' && steps.files.outputs.cache-hit != 'true'
         run: npm test && npm run prepare-site
