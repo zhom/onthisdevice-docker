@@ -16,11 +16,11 @@ The image runs on amd64 and arm64. It is a download of about 825 MB, because the
 
 ## Use HTTPS for all tools
 
-On a plain `http://192.168...` address, the browser turns some functions off for every site. Most tools do not need them. These do:
+On a plain `http://192.168...` address, the browser turns some functions off for every site. PDF, image, video and audio conversion, speech to text, background removal and the calculators work without them. These need HTTPS:
 
 - the camera, microphone and screen recorders, and the webcam and microphone tests
-- encryption and most hash tools, such as Password Protect PDF, Encrypt File and Hash Generator
-- video tools that edit single frames, such as Blur Faces in Video
+- hashes, encryption, keys and one-time codes: for example Hash Generator, Encrypt File, Password Protect PDF, SSH Key Generator and TOTP Generator
+- Blur Faces in Video, Redact Screen Recording and Extract Frames from Video
 - offline use, and the graphics card for AI tools (without it they run on the processor and take longer)
 
 Put the container behind a reverse proxy with a certificate, or use Tailscale:

@@ -8,7 +8,8 @@
  * A tool that fails is tried again on localhost, where the browser gives a page the rights of
  * https. A tool that fails only over plain HTTP must be in needs-https.json, and the README names it.
  * A tool that fails on localhost is tried on onthisdevice.com. When it works there, the image is at
- * fault.
+ * fault. The harness only opens a tool that takes no file, so a hash or key tool passes here and still
+ * needs https.
  */
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'

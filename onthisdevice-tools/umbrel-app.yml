@@ -15,7 +15,7 @@ description: >-
   the AI models, so it never receives your files. The app loads nothing from other servers.
 
 
-  Camera, microphone and screen recording tools need HTTPS. The browser blocks them on a plain HTTP
+  Camera, recording, hash and encryption tools need HTTPS. The browser blocks them on a plain HTTP
   address.
 releaseNotes: ""
 developer: OnThisDevice

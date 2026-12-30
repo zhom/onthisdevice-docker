@@ -12,7 +12,7 @@
 &#xD;
 Each tool works in the browser of the device that opens it. The container only sends the pages and the AI models, so your server never receives your files. The pages load nothing from other servers.&#xD;
 &#xD;
-There is no account and nothing to set up. Camera, microphone and screen recording tools need HTTPS, because the browser blocks them on a plain HTTP address.</Overview>
+There is no account and nothing to set up. Camera, recording, hash and encryption tools need HTTPS, because the browser blocks them on a plain HTTP address.</Overview>
   <Category>Productivity: Tools:Utilities</Category>
   <ExtraSearchTerms>pdf merge compress convert image video background remover ocr transcribe redact calculator</ExtraSearchTerms>
   <License>MIT</License>
