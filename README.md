@@ -1,6 +1,8 @@
 # OnThisDevice on your own server
 
-A container image of [onthisdevice.com](https://onthisdevice.com): over 1,200 free tools for PDFs, images, video, audio, documents, AI and calculations. Each tool does its work in the browser of the person who opens the page. The container only sends static files, so your server never receives a document either.
+This container image is a copy of [onthisdevice.com](https://onthisdevice.com): over 1,200 free tools for PDFs, images, video, audio, documents, AI and calculations. The tools work in the browser of the person who opens them. The container only sends static files, so your server never receives a document either.
+
+![The start page with the search box and the most used tools](assets/screenshot-1.png)
 
 ## Run it
 
@@ -8,6 +10,70 @@ A container image of [onthisdevice.com](https://onthisdevice.com): over 1,200 fr
 docker run -d --name onthisdevice --restart unless-stopped -p 8080:8080 ghcr.io/zhom/onthisdevice:latest
 ```
 
-Then open `http://<address of the server>:8080`. Or save [compose.yaml](compose.yaml) and run `docker compose up -d`.
+Then open `http://<address of your server>:8080`. For Docker Compose, save [compose.yaml](compose.yaml) and run `docker compose up -d`.
 
-There are no settings, volumes, accounts or databases. The process runs as user 101 on port 8080, and works with a read-only file system when `/tmp` is a tmpfs. The image has a health check.
+The image runs on amd64 and arm64. It is a download of about 825 MB, because the AI models and the pages in 11 languages are in it. There are no settings, volumes, accounts or databases. nginx runs as user 101 on port 8080 and needs a writable `/tmp` only, so a read-only container works.
+
+## Use HTTPS for all tools
+
+On a plain `http://192.168...` address, the browser turns some functions off for every site. Most tools do not need them. These do:
+
+- the camera, microphone and screen recorders, and the webcam and microphone tests
+- encryption and most hash tools, such as Password Protect PDF, Encrypt File and Hash Generator
+- video tools that edit single frames, such as Blur Faces in Video
+- offline use, and the graphics card for AI tools (without it they run on the processor and take longer)
+
+Put the container behind a reverse proxy with a certificate, or use Tailscale:
+
+```sh
+tailscale serve --bg 8080
+```
+
+## What it sends
+
+Each response keeps the Content-Security-Policy of the site. Its `connect-src 'self' blob: data:` lets a page connect only to your own server. onthisdevice.com counts page views, and that code does nothing on another host name. Before each release, a test opens pages of the image in a browser and fails on any request to another host and on any POST. nginx writes no access log.
+
+The one difference from the site's headers is that `upgrade-insecure-requests` is gone. With it, a page on a plain HTTP address would load no scripts.
+
+## Versions
+
+A new image comes out each Monday when the site changed.
+
+| Tag | What you get |
+| --- | --- |
+| `latest` | the newest image |
+| `2027.1.4` | the image of that day |
+| `2027.1.4-0c8a14d` | the same image, with the [site commit](https://github.com/zhom/onthisdevice/commits/main) in its name |
+
+An update downloads the pages again and keeps the models, which are a separate layer.
+
+## App stores
+
+- Umbrel: open the App Store, choose Community App Stores in the menu, and add `https://github.com/zhom/onthisdevice-docker`.
+- Unraid: save [templates/onthisdevice.xml](templates/onthisdevice.xml) in `/boot/config/plugins/dockerMan/templates-user/` and choose it under Docker, Add Container.
+
+## Help
+
+Report a problem with the image or a template in [the issues](https://github.com/zhom/onthisdevice-docker/issues). A bug in a tool belongs in [the repo of the site](https://github.com/zhom/onthisdevice/issues). [CONTRIBUTING.md](CONTRIBUTING.md) has the build steps.
+
+## Star History
+
+<a href="https://gitdebt.com/zhom/onthisdevice-docker?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/onthisdevice-docker/chart.svg?theme=dark&animate=1" />
+    <img alt="Cumulative GitHub stars for zhom/onthisdevice-docker over time" src="https://api.gitdebt.com/api/repos/zhom/onthisdevice-docker/chart.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+## Contributors
+
+<a href="https://gitdebt.com/zhom/onthisdevice-docker?ref=readme">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.gitdebt.com/api/repos/zhom/onthisdevice-docker/stats/contributors.svg?theme=dark&animate=1" />
+    <img alt="Everyone who has landed commits in zhom/onthisdevice-docker, ranked by commit count" src="https://api.gitdebt.com/api/repos/zhom/onthisdevice-docker/stats/contributors.svg?theme=light&animate=1" />
+  </picture>
+</a>
+
+## License
+
+[MIT](LICENSE), as the site. The image also contains FFmpeg (GPL-2.0-or-later), libheif (LGPL-3.0) and AI models with their own licenses. Each copy lists them under `/licenses/README.txt`.
