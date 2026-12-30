@@ -30,8 +30,11 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
 const OUT = path.resolve('build')
 const ROOT = 'srv/site'
 const HEAVY = /^(models|ort|ocr|ffmpeg)\//
-/** Share cards: the pages link them with the full address on onthisdevice.com, never here. */
-const UNUSED = /^(og\/|_headers$|_redirects$)/
+/**
+ * Not for a copy: the pages link the share cards with their full address on onthisdevice.com, and
+ * only the Worker of that host reads _md/.
+ */
+const UNUSED = /^(og\/|_md\/|_headers$|_redirects$)/
 /**
  * Files to store as .gz. Not the FFmpeg engine: its loader stops when Content-Length, here the
  * packed size, is not the number of bytes that it reads.

@@ -67,22 +67,37 @@ function headerBlocks(rules, files) {
   return { maps, adds }
 }
 
-function redirectLines(text) {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith('#'))
-    .map((l) => {
-      const [from, to, status = '302'] = l.split(/\s+/)
-      const kind = { 301: 'permanent', 302: 'redirect' }[status]
-      if (!from.startsWith('/') || !to.startsWith('/') || !kind) throw new Error(`_redirects: unknown rule ${l}`)
-      return `  rewrite "^${escape(from).replace(/\*/g, '(.*)')}$" ${to.replace(':splat', '$1')} ${kind};`
-    })
+/** An address becomes a location of its own. A pattern becomes a rewrite rule, tried before all locations. */
+function redirectRules(text) {
+  const exact = []
+  const patterns = []
+  for (const line of text.split('\n').map((l) => l.trim())) {
+    if (!line || line.startsWith('#')) continue
+    const [from, to, status = '302'] = line.split(/\s+/)
+    const kind = { 301: 'permanent', 302: 'redirect' }[status]
+    if (!from.startsWith('/') || !to.startsWith('/') || !kind || /["$;{}]/.test(from + to)) throw new Error(`_redirects: unknown rule ${line}`)
+    if (/[*:]/.test(from)) {
+      const source = escape(from).replace(/\*/g, '(.*)').replace(/:[a-z]+/g, '[^/]+')
+      patterns.push(`  rewrite "^${source}$" ${to.replace(':splat', '$1')} ${kind};`)
+    } else {
+      const query = to.includes('#') ? '' : '$is_args$args'
+      exact.push(`  location = ${from} {\n    return ${status} ${to}${query};\n  }`)
+    }
+  }
+  return { exact, patterns }
+}
+
+/** The host sends the nearest 404.html: /es/404.html for a wrong address under /es/. */
+function missingPages(files) {
+  const languages = files.map((f) => /^([a-z-]+)\/404\.html$/i.exec(f)?.[1]).filter(Boolean)
+  const rule = languages.length ? `  "~^/(?<language>${languages.join('|')})(/|$)" /$language/404.html;\n` : ''
+  return `map $asked_path $missing_page {\n  default /404.html;\n${rule}}`
 }
 
 export function siteConf({ headers, redirects, files }) {
   const { maps, adds } = headerBlocks(parseHeaders(headers), files)
-  return `${maps.join('\n\n')}
+  const { exact, patterns } = redirectRules(redirects)
+  return `${[...maps, missingPages(files)].join('\n\n')}
 
 server {
   listen 8080;
@@ -94,7 +109,9 @@ server {
 
 ${adds.join('\n')}
 
-${redirectLines(redirects).join('\n')}
+${patterns.join('\n')}
+
+${exact.join('\n\n')}
 
   error_page 404 @missing;
 
@@ -124,7 +141,7 @@ ${redirectLines(redirects).join('\n')}
   }
 
   location @missing {
-    rewrite ^ /404.html break;
+    rewrite ^ $missing_page break;
   }
 }
 `

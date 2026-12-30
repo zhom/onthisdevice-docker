@@ -22,7 +22,7 @@ const flag = (name) => {
   return args[at + 1]
 }
 const BASE = new URL(flag('base')).origin
-const HEADERS = fs.readFileSync(path.join(flag('site'), 'public/_headers'), 'utf8')
+const [HEADERS, REDIRECTS] = ['_headers', '_redirects'].map((f) => fs.readFileSync(path.join(flag('site'), 'public', f), 'utf8'))
 
 /** One request with exactly these headers, and no redirect or unpacking. */
 const ask = (url, headers = {}, method = 'GET') =>
@@ -91,6 +91,11 @@ const CHECKS = {
     assert.deepEqual([res.status, res.headers.location], [301, '/merge-pdf'])
     const other = await ask('/tools//example.com')
     assert.equal(other.headers.location, '/example.com')
+    const exact = [...REDIRECTS.matchAll(/^(\/[^\s*:]*)\s+(\/\S*)\s+(30[12])$/gm)]
+    for (const [, from, to, status] of exact) {
+      const answer = await ask(from)
+      assert.deepEqual([from, answer.status, answer.headers.location], [from, Number(status), to])
+    }
   },
   'a missing page is the 404 page of the site': async () => {
     for (const url of ['/no-such-tool', '/no/such/', '/_headers', '/_astro/none.js']) {
@@ -100,6 +105,10 @@ const CHECKS = {
       assert.equal(res.headers['cache-control'], 'no-store', url)
       assert.ok(res.headers['content-security-policy'], url)
     }
+    if (!fs.existsSync(path.join(PAGES, 'es/404.html.gz'))) return
+    const spanish = await ask('/es/no-such-tool')
+    assert.equal(spanish.status, 404)
+    assert.ok(spanish.body.equals(packedPage('es/404.html')))
   },
   'a part of a model file can be asked for': async () => {
     const res = await ask(`/models/${model}`, { range: 'bytes=100-199' })
