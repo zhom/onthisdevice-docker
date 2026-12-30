@@ -7,7 +7,7 @@ name: Image
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'unraid/**', 'onthisdevice-tools/**', 'umbrel-app-store.yml', 'compose.yaml']
+    paths-ignore: ['**.md', 'assets/**', 'templates/**', 'onthisdevice-tools/**', '*.xml', 'umbrel-app-store.yml', 'compose.yaml']
   pull_request:
   schedule:
     - cron: '17 5 * * 1'
@@ -15,6 +15,10 @@ on:
     inputs:
       raise:
         description: Raise the site to its newest commit first
+        type: boolean
+        default: false
+      keep:
+        description: Keep the image for one day, to test it on other computers before a release
         type: boolean
         default: false
 
@@ -110,6 +114,16 @@ jobs:
           context: .
           load: true
           tags: onthisdevice:test
+      - name: Pack the image
+        if: inputs.keep
+        run: docker save onthisdevice:test | zstd -T0 -o image.tar.zst
+      - uses: actions/upload-artifact@v7
+        if: inputs.keep
+        with:
+          name: image
+          path: image.tar.zst
+          compression-level: 0
+          retention-days: 1
       - uses: actions/cache@v6
         if: steps.plan.outputs.build == 'true'
         with:
@@ -131,6 +145,7 @@ jobs:
           password: ${{ github.token }}
       # The Dockerfile runs no command, so the arm64 image needs no emulation.
       - uses: docker/build-push-action@v7
+        id: push
         if: steps.plan.outputs.publish == 'true'
         with:
           context: .
@@ -144,11 +159,16 @@ jobs:
           labels: |
             org.opencontainers.image.version=${{ steps.plan.outputs.version }}
             org.opencontainers.image.revision=${{ steps.plan.outputs.commit }}
-      - name: Commit the new site commit
-        if: steps.raise.outputs.raised == 'true'
+      - name: Commit the new version
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
+          node scripts/umbrel.mjs "$VERSION" "$DIGEST"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add site.commit
-          git commit -m 'chore: raise the site'
+          git add site.commit onthisdevice-tools
+          git commit -m "chore: image $VERSION"
+          git pull --rebase --quiet
           git push

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>The Unraid template of OnThisDevice, from its developer: PDF, image, video, AI and calculator tools that run in the browser. Ask for help in the issues of this repository.</Profile>
+  <Icon>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/icon.png</Icon>
+  <WebPage>https://onthisdevice.com</WebPage>
+</CommunityApplications>

@@ -1,0 +1,16 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: onthisdevice-tools_web_1
+      APP_PORT: 8080
+
+  web:
+    image: ghcr.io/zhom/onthisdevice:latest
+    restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

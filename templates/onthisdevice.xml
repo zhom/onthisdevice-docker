@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>onthisdevice</Name>
+  <Repository>ghcr.io/zhom/onthisdevice:latest</Repository>
+  <Registry>https://github.com/zhom/onthisdevice-docker/pkgs/container/onthisdevice</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/zhom/onthisdevice-docker/issues</Support>
+  <Project>https://onthisdevice.com</Project>
+  <Overview>Over 1,200 tools for PDFs, images, video, audio, documents, AI and calculations, served from your own server. Merge and compress PDFs, shrink photos to a size limit, convert video, remove a background, turn speech into text, or redact a screenshot.&#xD;
+&#xD;
+Each tool works in the browser of the device that opens it. The container only sends the pages and the AI models, so your server never receives your files. The pages load nothing from other servers.&#xD;
+&#xD;
+There is no account and nothing to set up. Camera, microphone and screen recording tools need HTTPS, because the browser blocks them on a plain HTTP address.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <ExtraSearchTerms>pdf merge compress convert image video background remover ocr transcribe redact calculator</ExtraSearchTerms>
+  <License>MIT</License>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/templates/onthisdevice.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-1.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-2.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-3.png</Screenshot>
+  <ExtraParams>--read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges:true</ExtraParams>
+  <Config Name="Web page port" Target="8080" Default="8080" Mode="tcp" Description="The port of your server that opens the tools." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+</Container>

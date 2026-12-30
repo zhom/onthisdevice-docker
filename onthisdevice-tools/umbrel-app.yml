@@ -1,0 +1,35 @@
+manifestVersion: 1
+id: onthisdevice-tools
+category: files
+name: OnThisDevice
+version: "0"
+tagline: PDF, image and video tools that never upload your files
+icon: https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/icon.png
+description: >-
+  Over 1,200 tools for PDFs, images, video, audio, documents, AI and calculations, served from your
+  Umbrel. Merge and compress PDFs, shrink photos to a size limit, convert video, remove a
+  background, turn speech into text, or redact a screenshot.
+
+
+  Each tool works in the browser of the device that opens it. Your Umbrel only sends the pages and
+  the AI models, so it never receives your files. The app loads nothing from other servers.
+
+
+  Camera, microphone and screen recording tools need HTTPS. The browser blocks them on a plain HTTP
+  address.
+releaseNotes: ""
+developer: OnThisDevice
+website: https://onthisdevice.com
+dependencies: []
+repo: https://github.com/zhom/onthisdevice-docker
+support: https://github.com/zhom/onthisdevice-docker/issues
+port: 4817
+gallery:
+  - https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-1.png
+  - https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-2.png
+  - https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/screenshot-3.png
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: OnThisDevice
+submission: https://github.com/zhom/onthisdevice-docker
