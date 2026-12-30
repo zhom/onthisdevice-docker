@@ -13,21 +13,23 @@ import path from 'node:path'
 const args = process.argv.slice(2)
 const flag = (name) => args[args.indexOf(`--${name}`) + 1]
 const port = flag('port')
+const base = `http://127.0.0.1:${port}`
 const site = path.resolve(flag('site'))
 
-const get = async (file) => (await fetch(`http://127.0.0.1:${port}/${file}`)).text()
-const name = /[^/]*-0\.xml/.exec(await get('sitemap-index.xml'))?.[0]
-if (!name) throw new Error('The sitemap index names no page list.')
-const sitemap = await get(name)
-const pages = [...sitemap.matchAll(/<loc>https?:\/\/[^/<]+(\/[^<]*)?<\/loc>/g)].map((m) => m[1] || '/').filter((p) => !/^\/[a-z]{2}(\/|$)/.test(p))
+const get = async (file) => (await fetch(`${base}/${file}`)).text()
+const lists = [...(await get('sitemap-index.xml')).matchAll(/<loc>[^<]*\/([^/<]+\.xml)<\/loc>/g)].map((m) => m[1])
+const maps = await Promise.all(lists.map(async (name) => ({ name, xml: await get(name) })))
+const pages = maps
+  .flatMap(({ xml }) => [...xml.matchAll(/<loc>https?:\/\/[^/<]+(\/[^<]*)?<\/loc>/g)])
+  .map((m) => m[1] || '/')
+  .filter((p) => !/^\/[a-z]{2}(\/|$)/.test(p))
 const step = Math.max(1, Math.floor(pages.length / Number(flag('count'))))
 const sample = pages.filter((_, i) => i % step === 0)
 if (sample.length < 10) throw new Error(`The sitemap has only ${pages.length} English pages.`)
 
-const file = path.join(site, 'dist', name)
-if (!fs.existsSync(file)) {
-  fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, sitemap)
-}
+// The check of the site reads its page list from dist/.
+const dist = path.join(site, 'dist')
+fs.mkdirSync(dist, { recursive: true })
+for (const { name, xml } of maps) if (!fs.existsSync(path.join(dist, name))) fs.writeFileSync(path.join(dist, name), xml)
 const run = spawnSync(process.execPath, ['scripts/smoke/pages.mjs', '--port', port, '--only', sample.join(','), '--concurrency', '4'], { cwd: site, stdio: 'inherit' })
 process.exit(run.status ?? 1)
