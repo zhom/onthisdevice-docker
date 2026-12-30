@@ -1,0 +1,16 @@
+{
+  "name": "onthisdevice-docker",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "homepage": "https://onthisdevice.com",
+  "repository": "github:zhom/onthisdevice-docker",
+  "scripts": {
+    "prepare-site": "node scripts/prepare.mjs site",
+    "test": "node --test test/unit.test.mjs",
+    "test:image": "node test/image.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

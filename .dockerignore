@@ -1,0 +1,5 @@
+*
+!build/heavy
+!build/pages
+!build/conf
+!nginx.conf

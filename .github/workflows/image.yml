@@ -1,0 +1,145 @@
+name: Image
+
+# Builds the image at the commit in site.commit, tests it and publishes it. Once a week it first
+# raises that commit to the newest one of the site that passed the site's own tests.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'unraid/**', 'onthisdevice-tools/**', 'umbrel-app-store.yml', 'compose.yaml']
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      raise:
+        description: Raise the site to its newest commit first
+        type: boolean
+        default: false
+
+concurrency:
+  group: image-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/zhom/onthisdevice
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Raise the site commit
+        id: raise
+        if: github.event_name == 'schedule' || inputs.raise
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          new=$(gh api 'repos/zhom/onthisdevice/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1' --jq '.workflow_runs[0].head_sha')
+          [ ${#new} = 40 ] || { echo "::error::The site has no commit that passed its tests."; exit 1; }
+          if [ "$new" = "$(cat site.commit)" ]; then
+            echo "The site did not change."
+          else
+            echo "$new" > site.commit
+            echo "raised=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Decide what to do
+        id: plan
+        env:
+          WEEKLY: ${{ github.event_name == 'schedule' }}
+          RAISED: ${{ steps.raise.outputs.raised }}
+        run: |
+          commit=$(cat site.commit)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$(date -u +%Y.%-m.%-d)" >> "$GITHUB_OUTPUT"
+          echo "short=${commit:0:7}" >> "$GITHUB_OUTPUT"
+          if [ "$WEEKLY" = true ] && [ "$RAISED" != true ]; then echo "build=false"; else echo "build=true"; fi >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v7
+        if: steps.plan.outputs.build == 'true'
+        with:
+          repository: zhom/onthisdevice
+          ref: ${{ steps.plan.outputs.commit }}
+          path: site
+      - uses: actions/setup-node@v7
+        if: steps.plan.outputs.build == 'true'
+        with:
+          node-version-file: site/.node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            site/package-lock.json
+      - uses: actions/cache@v6
+        if: steps.plan.outputs.build == 'true'
+        with:
+          path: |
+            site/public/models
+            site/public/ort
+            site/public/ocr
+          key: models-${{ hashFiles('site/scripts/vendor-models.mjs', 'site/scripts/models/checksums.json', 'site/src/lib/search/semantic/*.ts', 'site/package-lock.json') }}
+      - name: Build the site
+        if: steps.plan.outputs.build == 'true'
+        working-directory: site
+        env:
+          ASTRO_TELEMETRY_DISABLED: 1
+        run: npm ci && npm run build:ci
+      - name: Prepare the files of the image
+        if: steps.plan.outputs.build == 'true'
+        run: npm ci && npm test && npm run prepare-site
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.plan.outputs.build == 'true'
+      - uses: docker/build-push-action@v7
+        if: steps.plan.outputs.build == 'true'
+        with:
+          context: .
+          load: true
+          tags: onthisdevice:test
+      - uses: actions/cache@v6
+        if: steps.plan.outputs.build == 'true'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ hashFiles('package-lock.json') }}
+      - name: Test the image
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          docker run -d --name test --read-only --tmpfs /tmp --cap-drop ALL -p 8080:8080 onthisdevice:test
+          node test/image.mjs --base "http://$(hostname -I | cut -d' ' -f1):8080" --site site
+          docker rm -f test
+
+      - uses: docker/login-action@v4
+        if: steps.plan.outputs.build == 'true' && github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The Dockerfile runs no command, so the arm64 image needs no emulation.
+      - uses: docker/build-push-action@v7
+        if: steps.plan.outputs.build == 'true' && github.event_name != 'pull_request'
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: false
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ steps.plan.outputs.version }}
+            ${{ env.IMAGE }}:${{ steps.plan.outputs.version }}-${{ steps.plan.outputs.short }}
+          labels: |
+            org.opencontainers.image.version=${{ steps.plan.outputs.version }}
+            org.opencontainers.image.revision=${{ steps.plan.outputs.commit }}
+      - name: Commit the new site commit
+        if: steps.raise.outputs.raised == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site.commit
+          git commit -m 'chore: raise the site'
+          git push
