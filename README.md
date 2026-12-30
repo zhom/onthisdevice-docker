@@ -31,9 +31,9 @@ tailscale serve --bg 8080
 
 ## What it sends
 
-Each response keeps the Content-Security-Policy of the site. Its `connect-src 'self' blob: data:` lets a page connect only to your own server. onthisdevice.com counts page views, and that code does nothing on another host name. Before each release, a test opens pages of the image in a browser and fails on any request to another host and on any POST. nginx logs no addresses of pages or visitors.
+Each response keeps the Content-Security-Policy of the site. Its `connect-src 'self' blob: data:` lets a page connect only to your own server. onthisdevice.com counts page views, and that code does nothing on another host name. Before each release, a test opens pages of the image in a browser and fails on any request to another host and on any POST. nginx keeps no access log and does not log missing pages.
 
-The policy has no `upgrade-insecure-requests`. With it, a page on a plain HTTP address would load no scripts.
+Only `upgrade-insecure-requests` is taken out of the policy, because with it a page on a plain HTTP address loads no scripts.
 
 Two extras of onthisdevice.com run on its host and are not in the image: the markdown copies of the pages, and the tool suggestions on the 404 page.
 
