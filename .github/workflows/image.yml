@@ -150,7 +150,7 @@ jobs:
       - name: Start the container
         run: |
           docker build -q -t onthisdevice:test .
-          docker image inspect onthisdevice:test --format '{{.Architecture}}, {{.Size}} bytes'
+          docker image inspect onthisdevice:test --format '{{.Architecture}}, {{.Size}} bytes, layers {{.RootFS.Layers}}'
           docker run -d --name test --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -p 8080:8080 onthisdevice:test
           echo "BASE=http://$(hostname -I | cut -d' ' -f1):8080" >> "$GITHUB_ENV"
       # Chromium drops requests while Docker still changes the network of the runner.
