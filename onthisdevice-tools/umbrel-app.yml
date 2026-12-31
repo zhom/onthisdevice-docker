@@ -2,7 +2,7 @@ manifestVersion: 1
 id: onthisdevice-tools
 category: files
 name: OnThisDevice
-version: "0"
+version: "2026.12.31"
 tagline: PDF, image and video tools that never upload your files
 icon: https://raw.githubusercontent.com/zhom/onthisdevice-docker/main/assets/icon.png
 description: >-

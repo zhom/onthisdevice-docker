@@ -5,7 +5,7 @@ services:
       APP_PORT: 8080
 
   web:
-    image: ghcr.io/zhom/onthisdevice:latest
+    image: ghcr.io/zhom/onthisdevice:2026.12.31@sha256:ca0070f98ca909b0d52f0a2a7ff5e2b6a04f9dd1cbe90b7b6acafba1736cb138
     restart: on-failure
     read_only: true
     tmpfs:
