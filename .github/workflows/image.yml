@@ -23,7 +23,9 @@ on:
         default: false
 
 concurrency:
+  # Each run waits for its turn. A newer push cancels no run on main.
   group: image-${{ github.ref }}
+  queue: max
 
 permissions:
   contents: read
