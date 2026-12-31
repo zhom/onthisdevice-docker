@@ -52,7 +52,7 @@ An update downloads the pages again and keeps the models, which are a separate l
 ## App stores
 
 - Umbrel: open the App Store, choose Community App Stores in the menu, and add `https://github.com/zhom/onthisdevice-docker`.
-- Unraid: save [templates/onthisdevice.xml](templates/onthisdevice.xml) in `/boot/config/plugins/dockerMan/templates-user/` and choose it under Docker, Add Container.
+- Unraid: open the Apps tab, search for `onthisdevice` and choose Install. It is [in Community Apps](https://ca.unraid.net/apps/onthisdevice-1miy7pf00pbmfr).
 
 ## Help
 
